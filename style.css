@@ -1,0 +1,24 @@
+:root { --fg: #9fe3a8; --dim: #4f8a58; --bg: #050706; --hi: #e8ffe9; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); }
+body {
+  display: flex; flex-direction: column; height: 100dvh;
+  font: 14px/1.35 ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  overflow: hidden;
+}
+.panel { margin: 0; padding: 0 6px; white-space: pre; overflow: hidden; flex: none; }
+#stage { position: relative; flex: 1 1 auto; min-height: 0; margin: 0 6px; }
+#view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#view.drag { cursor: grabbing; }
+button {
+  font: inherit; color: var(--hi); background: none; border: 0; padding: 0; margin: 0;
+  cursor: pointer; white-space: pre;
+}
+button:hover, button:focus-visible { background: var(--fg); color: var(--bg); outline: none; }
+button[disabled] { color: var(--dim); cursor: default; background: none; }
+.dim { color: var(--dim); }
+.hi { color: var(--hi); }
+#preview { vertical-align: top; image-rendering: pixelated; }
+.msg { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; white-space: pre; }
+@media (max-width: 520px) { body { font-size: 11px; } }
+.msg[hidden] { display: none; }

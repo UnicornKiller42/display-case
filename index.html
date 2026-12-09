@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Display Case</title>
+<meta name="description" content="Your screen becomes a glass case with a watch inside. Move your head to look around it.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<pre id="top" class="panel"></pre>
+<div id="stage">
+  <canvas id="view" aria-label="A mechanical watch inside a glass display case"></canvas>
+  <pre id="noscript" class="msg" hidden></pre>
+</div>
+<pre id="bottom" class="panel"></pre>
+<video id="cam" playsinline muted hidden></video>
+<script src="app.js"></script>
+</body>
+</html>
