@@ -77,6 +77,10 @@ pub struct Painter<'a> {
     origin: V3,
     cos_t: f32,
     sin_t: f32,
+    // turn about the watch's own vertical axis, and a size factor
+    cos_s: f32,
+    sin_s: f32,
+    scale: f32,
 }
 
 fn push(buf: &mut Vec<f32>, c: [f32; 4], col: Rgba) {
@@ -86,18 +90,28 @@ fn push(buf: &mut Vec<f32>, c: [f32; 4], col: Rgba) {
 
 impl<'a> Painter<'a> {
     pub fn new(win: &'a Window, out: &'a mut Out) -> Self {
-        Painter { win, out, origin: [0.0; 3], cos_t: 1.0, sin_t: 0.0 }
+        Painter { win, out, origin: [0.0; 3], cos_t: 1.0, sin_t: 0.0, cos_s: 1.0, sin_s: 0.0, scale: 1.0 }
     }
     pub fn set_model(&mut self, origin: V3, tilt: f32) {
         self.origin = origin;
         self.cos_t = tilt.cos();
         self.sin_t = tilt.sin();
     }
-    /// watch-local point to world point (tilted back about the x axis)
+    /// Turn the watch about its vertical axis (0 = dial toward you, PI =
+    /// back toward you) and scale it about its centre.
+    pub fn set_turn(&mut self, angle: f32, scale: f32) {
+        self.cos_s = angle.cos();
+        self.sin_s = angle.sin();
+        self.scale = scale;
+    }
+    /// watch-local point to world point (turned, then tilted back about the x axis)
     pub fn w(&self, p: V3) -> V3 {
-        let y = p[1] * self.cos_t - p[2] * self.sin_t;
-        let z = p[1] * self.sin_t + p[2] * self.cos_t;
-        add(self.origin, [p[0], y, z])
+        let (px, py, pz) = (p[0] * self.scale, p[1] * self.scale, p[2] * self.scale);
+        let x = px * self.cos_s + pz * self.sin_s;
+        let z0 = -px * self.sin_s + pz * self.cos_s;
+        let y = py * self.cos_t - z0 * self.sin_t;
+        let z = py * self.sin_t + z0 * self.cos_t;
+        add(self.origin, [x, y, z])
     }
 
     fn shade(&self, a: V3, b: V3, c: V3, col: Rgba, shine: f32) -> Rgba {
@@ -141,6 +155,12 @@ impl<'a> Painter<'a> {
             let cp = self.win.clip(p);
             push(&mut self.out.glass, cp, col);
         }
+    }
+
+    /// see-through triangle in watch-local coords (drawn after everything solid)
+    pub fn glass(&mut self, a: V3, b: V3, c: V3, col: Rgba) {
+        let (a, b, c) = (self.w(a), self.w(b), self.w(c));
+        self.glass_world(a, b, c, col);
     }
 
     // ---- watch-local helpers ----

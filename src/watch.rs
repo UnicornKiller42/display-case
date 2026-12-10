@@ -291,3 +291,157 @@ pub fn draw(p: &mut Painter, pose: &Pose) {
     p.disk(sx, sy, 0.041, 0.01, 12, BLUE, 1.0);
     p.disk(0.0, 0.0, 0.058, 0.026, 16, HAND, 1.0);
 }
+
+// ---------------------------------------------------------------------
+// The back of the watch: a screw-down caseback with a see-through window.
+// Everything here sits at z < -0.13 in watch coordinates, so it is hidden
+// behind the solid caseback until the watch is turned over. Heights are
+// measured up from the floor of the window, toward whoever looks at the back.
+
+const BACK_FLOOR: f32 = -0.145;
+const BACK_TOP: f32 = -0.215;
+const WINDOW_R: f32 = 0.50;
+
+fn bz(h: f32) -> f32 {
+    BACK_FLOOR - h
+}
+
+pub fn draw_back(p: &mut Painter, pose: &Pose) {
+    let lay = layout();
+    let dark: Rgba = [0.17, 0.18, 0.21, 1.0];
+    let polished = [0.86, 0.87, 0.90, 1.0];
+
+    // ---- screw-down caseback ring ----
+    p.ring(0.0, 0.0, BACK_TOP, WINDOW_R, 0.64, 72, CASE, 1.0);
+    p.band(0.0, 0.0, -0.13, BACK_TOP, 0.64, 72, CASE, 1.0);
+    p.band(0.0, 0.0, BACK_FLOOR, BACK_TOP, WINDOW_R, 72, [0.55, 0.56, 0.60, 1.0], 0.5);
+    // engraved ticks around the ring, and six screws
+    for i in 0..60 {
+        let a = TAU * i as f32 / 60.0;
+        let (s, c) = (a.sin(), a.cos());
+        let r0 = if i % 5 == 0 { 0.595 } else { 0.612 };
+        p.line([r0 * c, r0 * s, BACK_TOP - 0.002], [0.635 * c, 0.635 * s, BACK_TOP - 0.002], INK);
+    }
+    for i in 0..6 {
+        let a = TAU * (i as f32 + 0.5) / 6.0;
+        let (x, y) = (0.552 * a.cos(), 0.552 * a.sin());
+        p.disk(x, y, BACK_TOP - 0.001, 0.022, 16, STEEL, 1.0);
+        let (sx, sy) = (a.cos(), a.sin());
+        p.bar((x - 0.017 * sy, y + 0.017 * sx), (x + 0.017 * sy, y - 0.017 * sx), 0.006, 0.006, BACK_TOP - 0.002, 0.0, INK, 0.0);
+    }
+
+    // ---- the movement, seen from behind ----
+    p.disk(0.0, 0.0, BACK_FLOOR, WINDOW_R, 72, [0.21, 0.23, 0.27, 1.0], 0.4);
+    // Geneva stripes across the plate
+    for i in -11i32..=11 {
+        let y = i as f32 * 0.043;
+        let half = (WINDOW_R * WINDOW_R - y * y).max(0.0).sqrt() - 0.012;
+        p.line([-half, y, BACK_FLOOR - 0.002], [half, y, BACK_FLOOR - 0.002], [0.36, 0.39, 0.45, 1.0]);
+    }
+
+    // barrel with its ratchet wheel
+    let mut barrel = Gear::new(lay.barrel.0, lay.barrel.1, bz(0.050), R_BARREL, 72, 0, BRASS);
+    barrel.thick = -0.03;
+    p.gear(&barrel, pose.barrel);
+    p.ring(lay.barrel.0, lay.barrel.1, bz(0.0505), 0.05, 0.15, 48, [0.75, 0.6, 0.28, 1.0], 0.5);
+    let mut ratchet = Gear::new(lay.barrel.0, lay.barrel.1, bz(0.060), 0.06, 24, 0, STEEL);
+    ratchet.thick = -0.008;
+    p.gear(&ratchet, pose.barrel * 3.0);
+
+    // centre wheel, third wheel, fourth wheel
+    let mut centre = Gear::new(0.0, 0.0, bz(0.030), R_CENTER, 64, 4, GOLD);
+    centre.thick = -0.012;
+    p.gear(&centre, pose.center);
+    let mut cp = Gear::new(0.0, 0.0, bz(0.046), P_CENTER, 12, 0, STEEL);
+    cp.thick = -0.016;
+    p.gear(&cp, pose.center);
+
+    let mut third = Gear::new(lay.third.0, lay.third.1, bz(0.040), R_THIRD, 56, 5, GOLD);
+    third.thick = -0.012;
+    p.gear(&third, pose.third);
+    let mut tp = Gear::new(lay.third.0, lay.third.1, bz(0.056), P_THIRD, 10, 0, STEEL);
+    tp.thick = -0.016;
+    p.gear(&tp, pose.third);
+
+    let mut fourth = Gear::new(lay.fourth.0, lay.fourth.1, bz(0.028), R_FOURTH, 60, 4, GOLD);
+    fourth.thick = -0.012;
+    p.gear(&fourth, pose.fourth);
+    let mut fp = Gear::new(lay.fourth.0, lay.fourth.1, bz(0.044), P_FOURTH, 8, 0, STEEL);
+    fp.thick = -0.016;
+    p.gear(&fp, pose.fourth);
+
+    // escape wheel and pallet fork
+    let mut esc = Gear::new(lay.escape.0, lay.escape.1, bz(0.052), R_ESCAPE, 20, 5, STEEL);
+    esc.r_root = R_ESCAPE * 0.8;
+    esc.r_tip = R_ESCAPE * 1.08;
+    esc.thick = -0.01;
+    p.gear(&esc, pose.escape);
+    let (fx, fy) = lay.fork;
+    let fa = pose.fork + 0.55;
+    let arm = |len: f32, a: f32| (fx + len * a.cos(), fy + len * a.sin());
+    let zf = bz(0.036);
+    p.bar(arm(0.0, fa), arm(0.09, fa), 0.018, 0.01, zf, 0.0, STEEL, 0.8);
+    p.bar(arm(0.0, fa), arm(-0.05, fa), 0.02, 0.012, zf, 0.0, STEEL, 0.8);
+    let pa = arm(-0.05, fa);
+    p.bar(pa, (pa.0 + 0.04 * (fa + 1.7).cos(), pa.1 + 0.04 * (fa + 1.7).sin()), 0.01, 0.008, zf - 0.001, 0.0, RUBY, 0.9);
+    p.bar(pa, (pa.0 + 0.04 * (fa - 1.7).cos(), pa.1 + 0.04 * (fa - 1.7).sin()), 0.01, 0.008, zf - 0.001, 0.0, RUBY, 0.9);
+
+    // balance wheel and hairspring, the star of the show
+    let (bx, by) = lay.balance;
+    let ba = pose.balance;
+    let zb = bz(0.064);
+    p.ring(bx, by, zb, R_BALANCE * 0.88, R_BALANCE, 48, GOLD, 0.9);
+    for s in 0..3 {
+        let a = ba + TAU * s as f32 / 3.0;
+        p.bar((bx, by), (bx + R_BALANCE * 0.9 * a.cos(), by + R_BALANCE * 0.9 * a.sin()), 0.014, 0.012, zb - 0.001, 0.0, GOLD, 0.9);
+    }
+    for s in 0..12 {
+        let a = ba + TAU * s as f32 / 12.0;
+        p.disk(bx + R_BALANCE * 1.0 * a.cos(), by + R_BALANCE * 1.0 * a.sin(), zb - 0.002, 0.009, 8, polished, 1.0);
+    }
+    let breathe = 1.0 + 0.05 * (ba / 4.2);
+    let m = 220;
+    let mut prev = (bx, by);
+    for i in 0..=m {
+        let u = i as f32 / m as f32;
+        let r = (0.012 + 0.07 * u) * breathe;
+        let a = ba * 0.15 + TAU * 9.0 * u;
+        let pt = (bx + r * a.cos(), by + r * a.sin());
+        if i > 0 {
+            p.line([prev.0, prev.1, zb - 0.003], [pt.0, pt.1, zb - 0.003], [0.35, 0.50, 0.95, 1.0]);
+        }
+        prev = pt;
+    }
+
+    // bridges: a polished bar with a dark edge so it reads as a raised part
+    let bridge = |p: &mut Painter, a: (f32, f32), b: (f32, f32), w: f32| {
+        p.bar(a, b, w + 0.014, w + 0.014, bz(0.088), 0.0, dark, 0.2);
+        p.bar(a, b, w, w, bz(0.094), 0.0, polished, 1.0);
+    };
+    bridge(p, (-0.40, 0.30), lay.barrel, 0.06);
+    bridge(p, lay.third, lay.fourth, 0.036);
+    bridge(p, (0.0, 0.0), lay.third, 0.036);
+    bridge(p, (0.50, 0.19), (bx, by), 0.06);
+    for (x, y) in [(0.0, 0.0), lay.barrel, lay.third, lay.fourth, (bx, by)] {
+        p.disk(x, y, bz(0.098), 0.017, 14, RUBY, 1.0);
+        p.disk(x, y, bz(0.099), 0.006, 10, [0.98, 0.5, 0.55, 1.0], 1.0);
+    }
+    for (x, y) in [(-0.40, 0.30), (0.50, 0.19), (0.17, -0.38), (-0.30, -0.18)] {
+        p.disk(x, y, bz(0.098), 0.022, 16, BLUE, 1.0);
+        p.bar((x - 0.018, y - 0.006), (x + 0.018, y + 0.006), 0.006, 0.006, bz(0.100), 0.0, INK, 0.0);
+    }
+
+    // ---- the window: faint glass with a bright edge and a reflection ----
+    let gz = BACK_TOP - 0.004;
+    let n = 48;
+    for i in 0..n {
+        let a0 = TAU * i as f32 / n as f32;
+        let a1 = TAU * (i + 1) as f32 / n as f32;
+        let (c0, s0, c1, s1) = (WINDOW_R * a0.cos(), WINDOW_R * a0.sin(), WINDOW_R * a1.cos(), WINDOW_R * a1.sin());
+        p.glass([0.0, 0.0, gz], [c0, s0, gz], [c1, s1, gz], [0.6, 0.85, 1.0, 0.05]);
+        p.line([c0, s0, gz], [c1, s1, gz], [0.75, 0.9, 1.0, 1.0]);
+    }
+    let streak = [1.0, 1.0, 1.0, 0.07];
+    p.glass([-0.30, 0.34, gz], [-0.18, 0.40, gz], [0.12, -0.30, gz], streak);
+    p.glass([-0.30, 0.34, gz], [0.12, -0.30, gz], [0.00, -0.36, gz], streak);
+}

@@ -103,8 +103,9 @@ pub extern "C" fn dc_face() -> *const f32 {
 
 /// Build one frame for a canvas of `w` x `h` pixels seen from eye (ex, ey, ez)
 /// in screen units (the screen is 2 units tall). `secs` is local time of day.
+/// `flip` runs from 0 (dial toward you) to 1 (caseback toward you).
 #[no_mangle]
-pub extern "C" fn dc_frame(w: f32, h: f32, ex: f32, ey: f32, ez: f32, secs: f64) -> i32 {
+pub extern "C" fn dc_frame(w: f32, h: f32, ex: f32, ey: f32, ez: f32, secs: f64, flip: f32) -> i32 {
     let s = st();
     let aspect = (w / h.max(1.0)).clamp(0.3, 4.0);
     let win = Window::new(aspect, [ex, ey, ez.max(0.5)], DEPTH);
@@ -119,7 +120,13 @@ pub extern "C" fn dc_frame(w: f32, h: f32, ex: f32, ey: f32, ez: f32, secs: f64)
         // the watch rests on a cushion, leaning back a little
         let scale_y = 0.05;
         p.set_model([0.0, scale_y, -1.15], -0.12);
+        // turning over: a smooth half turn, and the watch shrinks a little
+        // mid-turn so its strap never touches the walls
+        let u = flip.clamp(0.0, 1.0);
+        let turn = core::f32::consts::PI * u * u * (3.0 - 2.0 * u);
+        p.set_turn(turn, 1.0 - 0.14 * turn.sin());
         watch::draw(&mut p, &pose);
+        watch::draw_back(&mut p, &pose);
         draw_glass(&mut p, hw, hh, ex, ey);
     }
     s.info = [pose.hour, pose.minute, pose.second, pose.balance, pose.escape, 0.0, 0.0, 0.0];
@@ -246,7 +253,23 @@ mod tests {
 
     #[test]
     fn frame_has_geometry() {
-        let n = dc_frame(1200.0, 800.0, 0.3, 0.1, 3.0, 45000.0);
+        let n = dc_frame(1200.0, 800.0, 0.3, 0.1, 3.0, 45000.0, 0.0);
         assert!(n > 1000);
+        let m = dc_frame(1200.0, 800.0, 0.3, 0.1, 3.0, 45000.0, 1.0);
+        assert!(m > 1000);
+    }
+
+    #[test]
+    fn turning_over_shows_the_back() {
+        let win = Window::new(1.5, [0.0, 0.0, 3.2], DEPTH);
+        let mut out = Out { tris: Vec::new(), lines: Vec::new(), glass: Vec::new() };
+        let mut p = Painter::new(&win, &mut out);
+        p.set_model([0.0, 0.0, -1.0], 0.0);
+        // dial side: the dial is nearer to you than the caseback
+        assert!(p.w([0.0, 0.0, 0.05])[2] > p.w([0.0, 0.0, -0.2])[2]);
+        // after a half turn the caseback is the near side, and the crown swaps sides
+        p.set_turn(core::f32::consts::PI, 1.0);
+        assert!(p.w([0.0, 0.0, -0.2])[2] > p.w([0.0, 0.0, 0.05])[2]);
+        assert!(p.w([0.7, 0.0, 0.0])[0] < -0.69);
     }
 }

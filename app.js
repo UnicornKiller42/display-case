@@ -18,6 +18,8 @@ const state = {
   faceYRef: 0.4,
   trackFrames: 0,
   facesFound: 0,
+  flip: 0,               // 0 = dial toward you, 1 = caseback toward you
+  flipTarget: 0,
   secs: 0,
   angles: [],
   fps: 0,
@@ -65,8 +67,10 @@ function clockText() {
   const p = (n) => String(n).padStart(2, "0");
   return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
+const FLIP_SECS = 2.6;     // a full turn takes this long
 function statusText() {
   if (state.error) return state.error;
+  if (state.flipTarget && state.mode === "drag") return COLS < 62 ? "the back: drag to look around" : "the see-through back: drag the glass to look around";
   if (state.mode === "camera") {
     if (state.camera === "asking") return "camera: waiting for your permission...";
     if (performance.now() - state.faceSeenAt < 800) return "camera: on . following your face";
@@ -79,6 +83,7 @@ function statusText() {
 }
 function drawPanels(force) {
   const top = $("top"), bottom = $("bottom");
+  const focused = document.activeElement && document.activeElement.id;
   const cw = charWidth();
   const cols = Math.max(30, Math.floor((top.clientWidth - 12) / cw));
   COLS = cols;
@@ -89,12 +94,21 @@ function drawPanels(force) {
     row([narrow ? "A watch behind glass. Move to look around." : "A watch behind glass. Move your head (or drag) to look around its sides."], cols),
     rule(cols),
   ].join("\n");
+  const turn = { b: "btn-flip", t: "[ TURN IT OVER ]" };
   const camLabel = state.mode === "camera" ? "[ Stop camera ]" : "[ Use camera to look around ]";
   const cam = { b: "btn-cam", t: camLabel, off: state.camera === "asking" };
-  const rest = [{ b: "btn-reset", t: "[ Center ]" }];
-  if (hasTilt()) rest.push("  ", { b: "btn-tilt", t: state.mode === "tilt" ? "[ Stop tilt ]" : "[ Use tilt ]" });
-  const len = (parts) => parts.reduce((n, p) => n + (typeof p === "string" ? p.length : p.t.length), 0);
-  const btnRows = len([cam, "  ", ...rest]) <= cols - 4 ? [row([cam, "  ", ...rest], cols)] : [row([cam], cols), row(rest, cols)];
+  const items = [turn, cam, { b: "btn-reset", t: "[ Center ]" }];
+  if (hasTilt()) items.push({ b: "btn-tilt", t: state.mode === "tilt" ? "[ Stop tilt ]" : "[ Use tilt ]" });
+  // fill rows from the left; start a new row when the next button does not fit
+  const btnRows = [];
+  let cur = [], used = 0;
+  for (const it of items) {
+    const w = it.t.length + (cur.length ? 2 : 0);
+    if (cur.length && used + w > cols - 4) { btnRows.push(row(cur, cols)); cur = []; used = 0; }
+    if (cur.length) { cur.push("  "); used += 2; }
+    cur.push(it); used += it.t.length;
+  }
+  if (cur.length) btnRows.push(row(cur, cols));
   bottom.innerHTML = [
     rule(cols),
     ...btnRows,
@@ -102,13 +116,16 @@ function drawPanels(force) {
     row([{ c: "dim", t: "Video stays on this device. Nothing is uploaded." .slice(0, cols - 4) }], cols),
     rule(cols),
   ].join("\n");
+  $("btn-flip").onclick = turnOver;
   $("btn-cam").onclick = toggleCamera;
   $("btn-reset").onclick = recenter;
   if ($("btn-tilt")) $("btn-tilt").onclick = toggleTilt;
+  if (focused && focused.startsWith("btn-") && $(focused) && document.activeElement !== $(focused)) $(focused).focus();
 }
+function turnOver() { state.flipTarget = state.flipTarget ? 0 : 1; }
 let lastPanel = "";
 function refreshPanels() {
-  const key = statusText() + state.mode + state.camera + COLS;
+  const key = statusText() + state.mode + state.camera + COLS + state.flipTarget;
   if (key !== lastPanel) { lastPanel = key; drawPanels(); }
   const c = $("clock"); const t = clockText();
   if (c && c.textContent !== t) c.textContent = t;
@@ -303,7 +320,9 @@ function tick(now) {
   const k = 1 - Math.exp(-dt * (state.mode === "camera" ? 9 : 12));
   for (const a of ["x", "y", "z"]) state.eye[a] += (state.target[a] - state.eye[a]) * k;
   state.secs = localSeconds();
-  wasm.dc_frame(canvas.width, canvas.height, state.eye.x, state.eye.y, state.eye.z, state.secs);
+  const step = dt / FLIP_SECS;
+  state.flip += clamp(state.flipTarget - state.flip, -step, step);
+  wasm.dc_frame(canvas.width, canvas.height, state.eye.x, state.eye.y, state.eye.z, state.secs, state.flip);
   state.angles = Array.from(new Float32Array(wasm.memory.buffer, wasm.dc_info(), 5));
   gl.viewport(0, 0, canvas.width, canvas.height);
   gl.clearColor(0.02, 0.03, 0.025, 1);

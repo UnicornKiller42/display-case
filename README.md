@@ -16,6 +16,9 @@ Open `index.html` from the published page (or serve this folder, see below).
   only need to move your head. Sit about an arm's length away with some light
   on your face. The browser asks for permission only after you press it.
 - **[ Use tilt ]** (phones) tilts the view with the phone.
+- **[ TURN IT OVER ]** slowly turns the watch to show its see-through caseback:
+  the balance wheel swings and the gears turn behind a window. Press it again
+  to turn back to the dial. Dragging and the camera work in both views.
 
 Video stays on your device. Frames are read in the page and thrown away;
 nothing is uploaded and the page makes no network calls besides loading its
