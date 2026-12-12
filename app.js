@@ -20,6 +20,8 @@ const state = {
   facesFound: 0,
   flip: 0,               // 0 = dial toward you, 1 = caseback toward you
   flipTarget: 0,
+  speed: 1,              // 1, 0.25, or 0 (paused)
+  watchSecs: null,       // movement time, seconds of the day
   secs: 0,
   angles: [],
   fps: 0,
@@ -48,7 +50,12 @@ function row(parts, cols, right) {
   let plain = 0, html = "";
   for (const p of parts) {
     if (typeof p === "string") { plain += p.length; html += esc(p); }
-    else if (p.b) { plain += p.t.length; html += `<button id="${p.b}"${p.off ? " disabled" : ""}>${esc(p.t)}</button>`; }
+    else if (p.b) {
+      plain += p.t.length;
+      const cls = p.on ? ' class="on"' : "";
+      const pressed = "on" in p ? ` aria-pressed="${p.on ? "true" : "false"}"` : "";
+      html += `<button id="${p.b}"${cls}${pressed}${p.off ? " disabled" : ""}>${esc(p.t)}</button>`;
+    }
     else { plain += p.t.length; html += `<span class="${p.c}">${esc(p.t)}</span>`; }
   }
   const inner = cols - 4;
@@ -95,9 +102,19 @@ function drawPanels(force) {
     rule(cols),
   ].join("\n");
   const turn = { b: "btn-flip", t: "[ TURN IT OVER ]" };
+  const speeds = [
+    { b: "btn-1x", t: "[ 1x ]", speed: 1 },
+    { b: "btn-quarter", t: "[ 0.25x ]", speed: 0.25 },
+    { b: "btn-pause", t: "[ PAUSE ]", speed: 0 },
+  ];
   const camLabel = state.mode === "camera" ? "[ Stop camera ]" : "[ Use camera to look around ]";
   const cam = { b: "btn-cam", t: camLabel, off: state.camera === "asking" };
-  const items = [turn, cam, { b: "btn-reset", t: "[ Center ]" }];
+  const items = [
+    turn,
+    ...speeds.map((s) => ({ b: s.b, t: s.t, on: state.speed === s.speed })),
+    cam,
+    { b: "btn-reset", t: "[ Center ]" },
+  ];
   if (hasTilt()) items.push({ b: "btn-tilt", t: state.mode === "tilt" ? "[ Stop tilt ]" : "[ Use tilt ]" });
   // fill rows from the left; start a new row when the next button does not fit
   const btnRows = [];
@@ -112,20 +129,29 @@ function drawPanels(force) {
   bottom.innerHTML = [
     rule(cols),
     ...btnRows,
+    row([{ c: "hi", t: speedStatus(state.speed).slice(0, cols - 4) }], cols),
     row([{ c: "dim", t: statusText().slice(0, cols - 4) }], cols),
     row([{ c: "dim", t: "Video stays on this device. Nothing is uploaded." .slice(0, cols - 4) }], cols),
     rule(cols),
   ].join("\n");
   $("btn-flip").onclick = turnOver;
+  $("btn-1x").onclick = () => setSpeed(1);
+  $("btn-quarter").onclick = () => setSpeed(0.25);
+  $("btn-pause").onclick = () => setSpeed(0);
   $("btn-cam").onclick = toggleCamera;
   $("btn-reset").onclick = recenter;
   if ($("btn-tilt")) $("btn-tilt").onclick = toggleTilt;
   if (focused && focused.startsWith("btn-") && $(focused) && document.activeElement !== $(focused)) $(focused).focus();
 }
 function turnOver() { state.flipTarget = state.flipTarget ? 0 : 1; }
+function setSpeed(speed) {
+  state.speed = speed;
+  lastPanel = "";
+  refreshPanels();
+}
 let lastPanel = "";
 function refreshPanels() {
-  const key = statusText() + state.mode + state.camera + COLS + state.flipTarget;
+  const key = statusText() + state.mode + state.camera + COLS + state.flipTarget + state.speed;
   if (key !== lastPanel) { lastPanel = key; drawPanels(); }
   const c = $("clock"); const t = clockText();
   if (c && c.textContent !== t) c.textContent = t;
@@ -319,7 +345,9 @@ function tick(now) {
   }
   const k = 1 - Math.exp(-dt * (state.mode === "camera" ? 9 : 12));
   for (const a of ["x", "y", "z"]) state.eye[a] += (state.target[a] - state.eye[a]) * k;
-  state.secs = localSeconds();
+  if (state.watchSecs == null) state.watchSecs = localSeconds();
+  state.watchSecs = advanceWatchTime(state.watchSecs, dt, state.speed);
+  state.secs = state.watchSecs;
   const step = dt / FLIP_SECS;
   state.flip += clamp(state.flipTarget - state.flip, -step, step);
   wasm.dc_frame(canvas.width, canvas.height, state.eye.x, state.eye.y, state.eye.z, state.secs, state.flip);
